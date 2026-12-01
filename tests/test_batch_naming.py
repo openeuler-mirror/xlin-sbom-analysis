@@ -5,6 +5,8 @@ import sys
 import tempfile
 import types
 import unittest
+import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 import actions.reporter
@@ -28,6 +30,25 @@ class BatchNamingTests(unittest.TestCase):
 
     def tearDown(self):
         self._temp_dir.cleanup()
+
+    def test_batch_download_archive_urls(self):
+        def download(url, destination):
+            with zipfile.ZipFile(destination, "w") as archive:
+                archive.writestr("example.txt", "expected payload")
+            return True
+
+        def read_source(directory, *_):
+            return Path(directory, "example.txt").read_text()
+
+        for target in ("source.zip?download=1", "download?filename=source.zip",
+                       "source.zip?label=other.tar.gz"):
+            url = "https://example.org/" + target
+            with self.subTest(target=target), patch.object(
+                    batch_helper, "download_file", side_effect=download) as fetch, patch.object(
+                    batch_helper, "scan_src_dir", side_effect=read_source):
+                result = batch_helper._scan_source_code("url", url, "", {}, 1, True)
+                self.assertEqual(result, "expected payload")
+                self.assertEqual(fetch.call_args[0][0], url)
 
     def test_batch_output_uses_separate_folder_and_file_names(self):
         row = {

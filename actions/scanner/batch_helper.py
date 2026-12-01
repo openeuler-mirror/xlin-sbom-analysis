@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import textwrap
 import csv
+from urllib.parse import urlsplit
 from tabulate import tabulate
 from actions import naming
 from actions.scanner.src_package_helper import (
@@ -100,7 +101,15 @@ def _scan_source_code(type_, path, dep_scan_file, config, max_workers, disable_t
         elif type_ in ['src', 'url']:
             local_path = path
             if type_ == 'url':
-                file_name = os.path.basename(path)
+                file_name = os.path.basename(urlsplit(path).path)
+                archive_suffixes = ('.src.rpm',) + SUPPORTED_ARCHIVES
+                if not file_name.endswith(archive_suffixes):
+                    # Some download endpoints put the archive name in the query.
+                    legacy_name = os.path.basename(path)
+                    for suffix in archive_suffixes:
+                        if legacy_name.endswith(suffix):
+                            file_name = 'source' + suffix
+                            break
                 local_path = os.path.join(temp_dir, file_name)
                 logging.info(f"正在从 {path} 下载源码包")
                 if not download_file(path, local_path):
